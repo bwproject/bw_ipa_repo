@@ -1,4 +1,4 @@
-# bw_ipa_repo
+# bw_ipa_repo DEL
 
 Телеграм-бот + FastAPI для self-host IPA repository.
 
