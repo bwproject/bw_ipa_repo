@@ -14,15 +14,19 @@ jobs:
       - name: Checkout source repo
         uses: actions/checkout@v4
 
+      - name: Setup git auth for private repo
+        run: |
+          git config --global url."https://x-access-token:${{ secrets.TARGET_REPO_TOKEN }}@github.com/".insteadOf "https://github.com/"
+
       - name: Clone target repository
         run: |
-          git clone https://x-access-token:${{ secrets.TARGET_REPO_TOKEN }}@github.com/bwproject/TikTok-Downloader-Bot.git target
+          git clone https://github.com/bwproject/TikTok-Downloader-Bot.git target
 
-      - name: Sync files into /bot4
+      - name: Sync files into bot4 folder
         run: |
           mkdir -p target/bot4
 
-          # очищаем старую версию (если нужно полное зеркалирование)
+          # Полное зеркало (удаляет старые файлы в bot4)
           rsync -av --delete \
             --exclude ".git" \
             ./ target/bot4/
@@ -30,6 +34,7 @@ jobs:
       - name: Commit and push changes
         run: |
           cd target
+
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
