@@ -35,7 +35,7 @@ def audit(request, action, details=""):
         p = BASE / "admin_audit.jsonl"
         p.parent.mkdir(parents=True, exist_ok=True)
         with p.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"time": int(time.time()), "ip": request.client.host if request.client else "", "action": action, "details": details[:250]}, ensure_ascii=False) + "\\n")
+            f.write(json.dumps({"time": int(time.time()), "ip": request.client.host if request.client else "", "action": action, "details": details[:250]}, ensure_ascii=False) + "\n")
     except OSError:
         log.exception("Audit write failed")
 
