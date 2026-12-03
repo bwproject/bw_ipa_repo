@@ -4,10 +4,11 @@ Telegram-бот + FastAPI для self-host IPA repository с Telegram Mini App �
 
 ## Возможности
 
-- Публичный индекс: `/repo/index.json`
+- Публичный AltStore-совместимый индекс: `/repo/index.json` (AltStore, SideStore, LiveContainer и совместимые клиенты)
+- Автоматическая пересборка `repo/index.json` при запуске и каждые 20 минут
 - Telegram Bot и Telegram Mini App (загрузка и редактирование)
 - Веб-панель администратора: `/admin`
-- Управление IPA-файлами и метаданными, пересборка `index.json`
+- Управление IPA-файлами и метаданными, ручная и автоматическая пересборка `index.json`
 - Журнал действий веб-администратора
 
 ## Настройка
@@ -36,4 +37,4 @@ python main.py
 
 ## Хранение
 
-IPA и JSON — `repo/packages`, изображения — `repo/images`, индекс — `repo/index.json`, аудит — `repo/admin_audit.jsonl`. Runtime-файлы и секреты не коммитить.
+IPA и JSON — `repo/packages`, изображения — `repo/images`, публичный индекс — `repo/index.json`, аудит — `repo/admin_audit.jsonl`. Индекс автоматически пересобирается при запуске и далее каждые 20 минут; в него попадают IPA, для которых есть одноимённый JSON-файл метаданных. Runtime-файлы и секреты не коммитить.
