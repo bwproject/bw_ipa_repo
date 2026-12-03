@@ -140,6 +140,7 @@
 
     <div class="bottom-buttons">
         <button onclick="copyRepoURL()">Скопировать URL репозитория</button>
+        <button onclick="copyIndexURL()">Скопировать ссылку на index.json</button>
         <button onclick="addRepoToKsing()">Добавить репозиторий в Ksing</button>
         <a class="admin-btn" href="/admin">Войти в админку</a>
     </div>
@@ -184,8 +185,14 @@
     }
 
     function copyRepoURL() {
+        navigator.clipboard.writeText(window.location.origin + "/")
+            .then(() => alert("URL главной страницы репозитория скопирован!"))
+            .catch(err => alert("Ошибка копирования: " + err));
+    }
+
+    function copyIndexURL() {
         navigator.clipboard.writeText(REPO_URL)
-            .then(() => alert("URL репозитория скопирован!"))
+            .then(() => alert("Ссылка на index.json скопирована!"))
             .catch(err => alert("Ошибка копирования: " + err));
     }
 
