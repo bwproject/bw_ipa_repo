@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from index_manager import rebuild_index
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO, format='[%(asctime)s] [%(levelname)s] %(message)s', datefmt='%Y-%m-%d %H:%M:%S')
@@ -20,6 +21,35 @@ BASE.mkdir(parents=True, exist_ok=True)
 PACKAGES.mkdir(parents=True, exist_ok=True)
 IMAGES.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title="bw_ipa_repo")
+
+INDEX_REFRESH_SECONDS = 20 * 60
+_index_refresh_task = None
+
+async def refresh_repository_index():
+    """Refresh the public AltStore-compatible index every 20 minutes."""
+    while True:
+        try:
+            result = await asyncio.to_thread(rebuild_index)
+            logger.info("Automatic repository index refresh completed: %s apps.", result["count"])
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Automatic repository index refresh failed; will retry in 20 minutes.")
+        await asyncio.sleep(INDEX_REFRESH_SECONDS)
+
+@app.on_event("startup")
+async def start_index_refresh():
+    global _index_refresh_task
+    _index_refresh_task = asyncio.create_task(refresh_repository_index())
+
+@app.on_event("shutdown")
+async def stop_index_refresh():
+    if _index_refresh_task:
+        _index_refresh_task.cancel()
+        try:
+            await _index_refresh_task
+        except asyncio.CancelledError:
+            pass
 
 # Standalone browser admin; existing bot and Telegram Mini App remain integrated.
 from admin_panel import router as admin_router
