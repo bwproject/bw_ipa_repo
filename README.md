@@ -14,9 +14,15 @@ Telegram-бот + FastAPI для self-host IPA repository с Telegram Mini App �
 
 1. Создай `.env` из `.env.example`.
 2. Заполни `BOT_TOKEN`, `SERVER_URL`, `PORT`.
-3. Для панели задай `ADMIN_USERNAME`, `ADMIN_PASSWORD` и `ADMIN_SESSION_SECRET`. Последний должен содержать минимум 32 символа. Сгенерировать: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
-4. При работе через HTTPS оставь `ADMIN_COOKIE_SECURE=true`.
-5. Установи зависимости и запусти:
+3. Создай PBKDF2-SHA256 хеш пароля администратора и задай его в `ADMIN_PASSWORD_HASH`:
+
+```bash
+python -c "import secrets,hashlib; p=input('Admin password: '); s=secrets.token_hex(16); d=hashlib.pbkdf2_hmac('sha256',p.encode(),s.encode(),310000).hex(); print(f'pbkdf2_sha256${s}${d}')"
+```
+
+4. Задай `ADMIN_USERNAME` и `ADMIN_SESSION_SECRET`. Секрет сессии должен содержать минимум 32 символа. Сгенерировать: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+5. При работе через HTTPS оставь `ADMIN_COOKIE_SECURE=true`.
+6. Установи зависимости и запусти:
 
 ```bash
 python -m venv .venv
@@ -26,7 +32,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Открой `https://<домен>/admin`. Авторизация использует подписанную HttpOnly/SameSite=Strict cookie, ограничение частоты попыток входа и CSRF-токен для изменяющих запросов.
+Открой `https://<домен>/admin`. Авторизация использует PBKDF2-SHA256 хеш пароля, подписанную HttpOnly/SameSite=Strict cookie, ограничение частоты попыток входа и CSRF-токен для изменяющих запросов.
 
 ## Хранение
 
