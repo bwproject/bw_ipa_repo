@@ -102,14 +102,26 @@ async def api_update_app(request: Request):
     return JSONResponse({"ok": True})
 
 app.mount("/webapp", StaticFiles(directory="webapp", html=True), name="webapp")
-from bot.bot import start_bot
+
+async def run_telegram_bot():
+    """Run Telegram polling as an optional service; never take down the API."""
+    try:
+        # Import lazily so missing configuration or bot dependencies cannot
+        # prevent the FastAPI application from starting.
+        from bot.bot import start_bot
+        await start_bot()
+        logger.warning("Telegram bot stopped; API server will continue running.")
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logger.exception("Telegram bot failed to start or stopped unexpectedly; continuing without the bot.")
 
 async def start_services():
     import uvicorn
     cfg = uvicorn.Config(app, host=os.getenv("SERVER_HOST", "0.0.0.0"), port=int(os.getenv("PORT", 8000)), log_level="info")
     server = uvicorn.Server(cfg)
-    logger.info("Starting FastAPI + Telegram bot...")
-    await asyncio.gather(server.serve(), start_bot())
+    logger.info("Starting FastAPI server; Telegram bot is optional.")
+    await asyncio.gather(server.serve(), run_telegram_bot())
 
 if __name__ == "__main__":
     asyncio.run(start_services())
