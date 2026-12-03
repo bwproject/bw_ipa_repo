@@ -4,3 +4,5 @@ fastapi==0.111.1
 uvicorn[standard]==0.23.2
 python-dotenv==1.0.0
 Pillow==10.1.0
+itsdangerous==2.2.0
+python-multipart==0.0.20
