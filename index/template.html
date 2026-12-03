@@ -110,6 +110,19 @@
 
         .bottom-buttons button:hover { background: #1e7e34; }
 
+        .admin-btn {
+            display: inline-block;
+            padding: 0.6em 1.2em;
+            font-size: 1em;
+            border-radius: 6px;
+            background: #3c94fc;
+            color: #fff;
+            text-decoration: none;
+            transition: background 0.2s;
+        }
+
+        .admin-btn:hover { background: #1b6cd9; }
+
         @media (max-width: 600px) { .app-card { width: 45%; } }
         @media (max-width: 400px) { .app-card { width: 100%; } }
     </style>
@@ -128,6 +141,7 @@
     <div class="bottom-buttons">
         <button onclick="copyRepoURL()">Скопировать URL репозитория</button>
         <button onclick="addRepoToKsing()">Добавить репозиторий в Ksing</button>
+        <a class="admin-btn" href="/admin">Войти в админку</a>
     </div>
 </div>
 
