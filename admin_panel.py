@@ -1,4 +1,4 @@
-import hashlib, hmac, json, logging, os, re, secrets, time
+import hmac, json, logging, os, re, secrets, time
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
@@ -17,21 +17,15 @@ NAME_RE = re.compile(r"^[A-Za-z0-9._ -]{1,120}$")
 attempts = defaultdict(deque)
 
 def config():
-    username, password_hash, secret = (os.getenv("ADMIN_USERNAME", "admin"), os.getenv("ADMIN_PASSWORD_HASH", ""), os.getenv("ADMIN_SESSION_SECRET", ""))
-    parts = password_hash.split("$")
-    if len(parts) != 3 or parts[0] != "pbkdf2_sha256" or len(parts[2]) != 64 or len(secret) < 32:
-        raise HTTPException(503, "Admin is not configured: set a valid ADMIN_PASSWORD_HASH and ADMIN_SESSION_SECRET")
-    return username, password_hash, secret
+    username = os.getenv("ADMIN_USERNAME", "admin")
+    password = os.getenv("ADMIN_PASSWORD", "")
+    secret = os.getenv("ADMIN_SESSION_SECRET", "")
+    if not password or len(secret) < 32:
+        raise HTTPException(503, "Admin is not configured: set ADMIN_PASSWORD and ADMIN_SESSION_SECRET")
+    return username, password, secret
 
-def verify_password(password: str, encoded: str) -> bool:
-    try:
-        algorithm, salt, expected = encoded.split("$", 2)
-        if algorithm != "pbkdf2_sha256" or len(expected) != 64:
-            return False
-        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 310000).hex()
-        return hmac.compare_digest(actual, expected)
-    except (ValueError, TypeError):
-        return False
+def verify_password(password: str, expected: str) -> bool:
+    return hmac.compare_digest(password.encode("utf-8"), expected.encode("utf-8"))
 
 def serializer():
     return URLSafeTimedSerializer(config()[2], salt="bw-ipa-admin-v1")
@@ -41,7 +35,7 @@ def audit(request, action, details=""):
         p = BASE / "admin_audit.jsonl"
         p.parent.mkdir(parents=True, exist_ok=True)
         with p.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"time": int(time.time()), "ip": request.client.host if request.client else "", "action": action, "details": details[:250]}, ensure_ascii=False) + "\n")
+            f.write(json.dumps({"time": int(time.time()), "ip": request.client.host if request.client else "", "action": action, "details": details[:250]}, ensure_ascii=False) + "\\n")
     except OSError:
         log.exception("Audit write failed")
 
@@ -79,13 +73,13 @@ async def page():
 @router.post("/admin/api/login")
 async def login(request: Request):
     body = await request.json()
-    username, password_hash, _ = config()
+    username, password, _ = config()
     ip = request.client.host if request.client else "unknown"
     q = attempts[ip]
     now = time.time()
     while q and now - q[0] > 900: q.popleft()
     if len(q) >= 8: raise HTTPException(429, "Too many attempts; try again in 15 minutes")
-    if not (hmac.compare_digest(str(body.get("username", "")), username) and verify_password(str(body.get("password", "")), password_hash)):
+    if not (hmac.compare_digest(str(body.get("username", "")), username) and verify_password(str(body.get("password", "")), password)):
         q.append(now); audit(request, "login_failed")
         raise HTTPException(401, "Invalid username or password")
     q.clear()
