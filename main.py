@@ -26,8 +26,8 @@ from admin_panel import router as admin_router
 app.include_router(admin_router)
 
 def check_access(tgid: int) -> bool:
-    allowed = os.getenv("ALLOWED_IDS", "")
-    return bool(allowed) and str(tgid) in allowed.split(",")
+    allowed = {item.strip() for item in os.getenv("ALLOWED_IDS", "").split(",") if item.strip()}
+    return str(tgid) in allowed
 
 @app.get("/", response_class=FileResponse)
 async def root_index():
@@ -106,7 +106,7 @@ from bot.bot import start_bot
 
 async def start_services():
     import uvicorn
-    cfg = uvicorn.Config(app, host="0.0.0.0", port=int(os.getenv("PORT", 8000)), log_level="info")
+    cfg = uvicorn.Config(app, host=os.getenv("SERVER_HOST", "0.0.0.0"), port=int(os.getenv("PORT", 8000)), log_level="info")
     server = uvicorn.Server(cfg)
     logger.info("Starting FastAPI + Telegram bot...")
     await asyncio.gather(server.serve(), start_bot())
