@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from bot.utils import extract_ipa_metadata, get_file_size
+from index_manager import rebuild_index
 
 router = APIRouter()
 log = logging.getLogger("bw_ipa_repo.admin")
@@ -172,21 +173,10 @@ async def upload(request: Request, file: UploadFile = File(...), data=Depends(wr
 
 @router.post("/admin/api/rebuild-index")
 async def rebuild(request: Request, data=Depends(write_admin)):
+    result = rebuild_index()
+    audit(request, "index_rebuilt", str(result["count"]) + " apps by " + data["user"])
     base_url = os.getenv("SERVER_URL", "").rstrip("/")
-    result = {"name":"ProjectBW Repository","identifier":"projectbw.ksign-repo","subtitle":"A source for Ksign app","description":"repo projectbw","iconURL":"https://raw.githubusercontent.com/bwproject/projectbw-wiki/refs/heads/master/docs/.vuepress/public/images/logo.png","website":"https://projectbw.ru/ios","tintColor":"3c94fc","apps":[]}
-    for ipa in sorted(PACKAGES.glob("*.ipa")):
-        p = ipa.with_suffix(".json")
-        if not p.is_file(): continue
-        try:
-            d = json.loads(p.read_text("utf-8")); versions = d.get("versions") or [{}]
-            versions[0].update({"downloadURL": f"{base_url}/repo/packages/{ipa.name}", "size": get_file_size(ipa)})
-            d["versions"] = versions; result["apps"].append(d)
-        except Exception: log.exception("Skipping %s", p)
-    result["apps"].sort(key=lambda x: x.get("name", "").lower())
-    BASE.mkdir(parents=True, exist_ok=True); target = BASE / "index.json"; tmp = BASE / "index.json.tmp"
-    tmp.write_text(json.dumps(result, indent=4, ensure_ascii=False), "utf-8"); tmp.replace(target)
-    audit(request, "index_rebuilt", str(len(result["apps"])) + " apps by " + data["user"])
-    return {"ok": True, "count": len(result["apps"]), "url": base_url + "/repo/index.json"}
+    return {"ok": True, "count": result["count"], "url": base_url + "/repo/index.json"}
 
 @router.get("/admin/api/audit")
 async def audit_list(_=Depends(admin)):
