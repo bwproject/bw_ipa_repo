@@ -139,6 +139,55 @@ async def update_app(app_id: str, request: Request, data=Depends(write_admin)):
     audit(request, "app_updated", app_id + " by " + data["user"])
     return {"ok": True}
 
+@router.post("/admin/api/apps/{app_id}/icon")
+async def upload_app_icon(app_id: str, request: Request, file: UploadFile = File(...), data=Depends(write_admin)):
+    app_id = safe_id(app_id)
+    metadata_path = PACKAGES / (app_id + ".json")
+    if not metadata_path.is_file():
+        raise HTTPException(404, "App not found")
+
+    filename = Path(file.filename or "").name
+    suffix = Path(filename).suffix.lower()
+    allowed = {".png": (b"\\x89PNG\\r\\n\\x1a\\n",), ".jpg": (b"\\xff\\xd8\\xff",), ".jpeg": (b"\\xff\\xd8\\xff",), ".webp": (b"RIFF",)}
+    if suffix not in allowed:
+        raise HTTPException(400, "Поддерживаются PNG, JPG и WebP")
+    limit = 5 * 1024 * 1024
+    content = await file.read(limit + 1)
+    await file.close()
+    if not content or len(content) > limit:
+        raise HTTPException(413, "Иконка должна быть не больше 5 МБ")
+    signature_ok = content.startswith(allowed[suffix][0])
+    if suffix == ".webp":
+        signature_ok = len(content) >= 12 and content.startswith(b"RIFF") and content[8:12] == b"WEBP"
+    if not signature_ok:
+        raise HTTPException(400, "Файл не соответствует выбранному формату изображения")
+
+    images = BASE / "images"
+    images.mkdir(parents=True, exist_ok=True)
+    target = images / (app_id + suffix)
+    temporary = target.with_suffix(target.suffix + ".uploading")
+    try:
+        temporary.write_bytes(content)
+        temporary.replace(target)
+        metadata = json.loads(metadata_path.read_text("utf-8"))
+        old_icon = str(metadata.get("iconURL", ""))
+        base_url = os.getenv("SERVER_URL", "").rstrip("/")
+        metadata["iconURL"] = f"{base_url}/repo/images/{target.name}"
+        meta_tmp = metadata_path.with_suffix(".json.tmp")
+        meta_tmp.write_text(json.dumps(metadata, indent=4, ensure_ascii=False), "utf-8")
+        meta_tmp.replace(metadata_path)
+        if old_icon.startswith("/repo/images/"):
+            old_name = Path(old_icon).name
+            if old_name != target.name and old_name.startswith(app_id + "."):
+                (images / old_name).unlink(missing_ok=True)
+        await asyncio.to_thread(rebuild_index)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        log.exception("Failed to update app icon: %s", app_id)
+        raise HTTPException(500, "Не удалось сохранить иконку")
+    audit(request, "app_icon_updated", app_id + " by " + data["user"])
+    return {"ok": True, "iconURL": metadata["iconURL"]}
+
 @router.delete("/admin/api/apps/{app_id}")
 async def delete_app(app_id: str, request: Request, data=Depends(write_admin)):
     app_id = safe_id(app_id); meta = PACKAGES / (app_id + ".json"); ipa = PACKAGES / (app_id + ".ipa")
