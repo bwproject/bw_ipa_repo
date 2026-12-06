@@ -1,6 +1,44 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>ProjectBW · Admin</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#172b4d,transparent 42%),#080b13;color:#eef2ff;font:15px system-ui}button,input,textarea{font:inherit}button{cursor:pointer;border:1px solid #30415f;background:#17243a;color:white;padding:10px 14px;border-radius:10px}button.primary{background:#2867d8}button.danger{background:#4a202b}input,textarea{width:100%;padding:12px;border:1px solid #29364e;border-radius:10px;background:#0d1421;color:white}label{display:block;color:#aab8cf;font-size:13px;margin:12px 0 6px}.hidden{display:none!important}.muted{color:#91a1bb}.small{font-size:12px}progress{width:100%;height:10px;margin-top:10px;accent-color:#2867d8}button:disabled{opacity:.55;cursor:wait}.wrap{max-width:1180px;margin:auto;padding:28px 20px}.login{max-width:420px;margin:12vh auto;padding:30px;background:#101827;border:1px solid #273751;border-radius:18px}.brand{font-weight:750;color:#8bb7ff;margin-bottom:25px}header{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:25px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px}.stat,.panel{background:#101827e8;border:1px solid #26354d;border-radius:16px;padding:18px}.stat strong{display:block;font-size:27px;margin-top:8px}.layout{display:grid;grid-template-columns:1.2fr .8fr;gap:16px}.toolbar,.actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.app{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 0;border-bottom:1px solid #26354d}.app b{display:block}.app button{padding:8px 11px}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.span2{grid-column:span 2}#toast{position:fixed;right:20px;bottom:20px;background:#17243a;padding:12px 16px;border:1px solid #3a5278;border-radius:12px}@media(max-width:800px){.layout{grid-template-columns:1fr}}@media(max-width:520px){.grid{grid-template-columns:1fr}.formgrid{grid-template-columns:1fr}.span2{grid-column:auto}.wrap{padding:16px 12px}}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#172b4d,transparent 42%),#080b13;color:#eef2ff;font:15px system-ui}button,input,textarea{font:inherit}button{cursor:pointer;border:1px solid #30415f;background:#17243a;color:white;padding:10px 14px;border-radius:10px}button.primary{background:#2867d8}button.danger{background:#4a202b}input,textarea{width:100%;padding:12px;border:1px solid #29364e;border-radius:10px;background:#0d1421;color:white}label{display:block;color:#aab8cf;font-size:13px;margin:12px 0 6px}.hidden{display:none!important}.muted{color:#91a1bb}.small{font-size:12px}progress{width:100%;height:10px;margin-top:10px;accent-color:#2867d8}button:disabled{opacity:.55;cursor:wait}.wrap{max-width:1180px;margin:auto;padding:28px 20px}.login{max-width:420px;margin:12vh auto;padding:30px;background:#101827;border:1px solid #273751;border-radius:18px}.brand{font-weight:750;color:#8bb7ff;margin-bottom:25px}header{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:25px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px}.stat,.panel{background:#101827e8;border:1px solid #26354d;border-radius:16px;padding:18px}.stat strong{display:block;font-size:27px;margin-top:8px}.layout{display:grid;grid-template-columns:1.2fr .8fr;gap:16px}.toolbar,.actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.app{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 0;border-bottom:1px solid #26354d}.app b{display:block}.app button{padding:8px 11px}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.span2{grid-column:span 2}#toast{position:fixed;right:20px;bottom:20px;background:#17243a;padding:12px 16px;border:1px solid #3a5278;border-radius:12px}@media(max-width:800px){.layout{grid-template-columns:1fr}}
+/* Mobile-first controls: prevent horizontal overflow and keep every action reachable. */
+button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+input,textarea{min-width:0;max-width:100%}
+.panel,.stat{min-width:0}
+.toolbar>*{min-width:0}
+@media(max-width:600px){
+ .wrap{padding:14px 10px}
+ header{align-items:stretch;flex-direction:column;gap:12px;margin-bottom:16px}
+ header h1{font-size:25px;margin:8px 0}
+ header .actions{display:grid;grid-template-columns:1fr 1fr;width:100%;margin:0}
+ header .actions button{width:100%}
+ .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+ .stat{padding:11px 8px;font-size:12px;overflow-wrap:anywhere}
+ .stat strong{font-size:20px}
+ .layout{grid-template-columns:minmax(0,1fr);gap:12px}
+ .panel{padding:14px 12px}
+ .toolbar{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+ .toolbar input,.toolbar button{width:100%;min-width:0}
+ .app{align-items:stretch;flex-direction:column;gap:9px}
+ .app>div:first-child{min-width:0;overflow-wrap:anywhere}
+ .app .actions{display:grid;grid-template-columns:1fr 1fr;margin:0;width:100%}
+ .app .actions button{width:100%;min-width:0}
+ #uploadForm button{width:100%}
+ #ipaFile{font-size:13px;padding:10px}
+ .formgrid{grid-template-columns:minmax(0,1fr);gap:0}
+ .span2{grid-column:auto}
+ #editForm .actions{display:grid;grid-template-columns:1fr 1fr}
+ #editForm .actions button{width:100%;min-width:0}
+ #toast{left:10px;right:10px;bottom:10px;text-align:center;overflow-wrap:anywhere}
+ .login{margin:8vh 12px;padding:22px 18px}
+}
+@media(max-width:360px){
+ .grid{grid-template-columns:1fr}
+ .stat{display:flex;align-items:center;justify-content:space-between}
+ .stat strong{margin:0;font-size:19px}
+ .app .actions{grid-template-columns:1fr}
+ header .actions{grid-template-columns:1fr 1fr}
+}
 </style></head><body>
 <section id="login" class="login"><div class="brand">PROJECTBW / IPA STORE</div><h2>Панель администратора</h2><p class="muted">Войдите для управления IPA-репозиторием.</p><form id="loginForm"><label>Логин</label><input id="username" autocomplete="username" value="admin" required><label>Пароль</label><input id="password" type="password" autocomplete="current-password" required><button class="primary" style="width:100%;margin-top:16px">Войти</button></form><p id="loginError" style="color:#ff8797"></p></section>
 <main id="dashboard" class="wrap hidden"><header><div><div class="brand" style="margin:0">PROJECTBW / IPA STORE</div><h1>Администрирование</h1><span class="muted small">Управление репозиторием</span></div><div class="actions"><button id="refresh">Обновить</button><button id="logout">Выйти</button></div></header>
