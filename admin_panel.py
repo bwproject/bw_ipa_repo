@@ -148,7 +148,7 @@ async def upload_app_icon(app_id: str, request: Request, file: UploadFile = File
 
     filename = Path(file.filename or "").name
     suffix = Path(filename).suffix.lower()
-    allowed = {".png": (b"\\x89PNG\\r\\n\\x1a\\n",), ".jpg": (b"\\xff\\xd8\\xff",), ".jpeg": (b"\\xff\\xd8\\xff",), ".webp": (b"RIFF",)}
+    allowed = {".png": bytes.fromhex("89504e470d0a1a0a"), ".jpg": bytes.fromhex("ffd8ff"), ".jpeg": bytes.fromhex("ffd8ff"), ".webp": b"RIFF"}
     if suffix not in allowed:
         raise HTTPException(400, "Поддерживаются PNG, JPG и WebP")
     limit = 5 * 1024 * 1024
