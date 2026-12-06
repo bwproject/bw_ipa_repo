@@ -1,4 +1,4 @@
-import hmac, json, logging, os, re, secrets, time
+import asyncio, hmac, json, logging, os, re, secrets, time
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
@@ -167,9 +167,26 @@ async def upload(request: Request, file: UploadFile = File(...), data=Depends(wr
     finally: await file.close()
     m = extract_ipa_metadata(target); base_url = os.getenv("SERVER_URL", "").rstrip("/")
     metadata = {"name": m.get("name", target.stem), "bundleIdentifier": m.get("bundleIdentifier", ""), "developerName": "Unknown", "iconURL": m.get("iconURL", ""), "localizedDescription": m.get("localizedDescription", ""), "subtitle": m.get("subtitle", ""), "tintColor": "3c94fc", "category": "utilities", "versions": [{"downloadURL": f"{base_url}/repo/packages/{filename}", "size": get_file_size(target), "version": m.get("version", "1.0"), "buildVersion": "1", "date": "", "localizedDescription": "", "minOSVersion": m.get("min_ios", "16.0")}]}
-    (PACKAGES / (target.stem + ".json")).write_text(json.dumps(metadata, indent=4, ensure_ascii=False), "utf-8")
+    metadata_path = PACKAGES / (target.stem + ".json")
+    metadata_tmp = metadata_path.with_suffix(".json.tmp")
+    try:
+        metadata_tmp.write_text(json.dumps(metadata, indent=4, ensure_ascii=False), "utf-8")
+        metadata_tmp.replace(metadata_path)
+    except Exception:
+        target.unlink(missing_ok=True)
+        metadata_tmp.unlink(missing_ok=True)
+        log.exception("Failed to write IPA metadata for %s", filename)
+        raise HTTPException(500, "IPA uploaded but metadata could not be saved")
+
+    index_refreshed = False
+    try:
+        await asyncio.to_thread(rebuild_index)
+        index_refreshed = True
+    except Exception:
+        log.exception("IPA uploaded, but repository index refresh failed")
+
     audit(request, "ipa_uploaded", filename + " by " + data["user"])
-    return {"ok": True, "filename": filename, "size": total}
+    return {"ok": True, "filename": filename, "size": total, "indexRefreshed": index_refreshed}
 
 @router.post("/admin/api/rebuild-index")
 async def rebuild(request: Request, data=Depends(write_admin)):
