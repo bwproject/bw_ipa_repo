@@ -156,7 +156,7 @@ async def upload_app_icon(app_id: str, request: Request, file: UploadFile = File
     await file.close()
     if not content or len(content) > limit:
         raise HTTPException(413, "Иконка должна быть не больше 5 МБ")
-    signature_ok = content.startswith(allowed[suffix][0])
+    signature_ok = content.startswith(allowed[suffix])
     if suffix == ".webp":
         signature_ok = len(content) >= 12 and content.startswith(b"RIFF") and content[8:12] == b"WEBP"
     if not signature_ok:
