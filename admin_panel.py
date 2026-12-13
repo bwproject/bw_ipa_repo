@@ -14,7 +14,6 @@ PACKAGES = Path("repo/packages")
 BASE = Path("repo")
 PANEL = Path("admin/index.html")
 COOKIE = "bw_admin_session"
-NAME_RE = re.compile(r"^[^/\\\\\\x00-\\x1f\\x7f]{1,240}$")
 attempts = defaultdict(deque)
 
 def config():
@@ -118,7 +117,9 @@ async def logout(request: Request, data=Depends(write_admin)):
 
 def safe_id(value):
     value = str(value or "")
-    if not NAME_RE.fullmatch(value) or value in (".", "..") or Path(value).name != value:
+    if (not value or len(value) > 240 or value in (".", "..") or "/" in value
+            or "\\" in value or any(ord(ch) < 32 or ord(ch) == 127 for ch in value)
+            or Path(value).name != value):
         raise HTTPException(400, "Invalid app identifier")
     return value
 
