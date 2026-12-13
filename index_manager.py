@@ -6,10 +6,57 @@ import threading
 from pathlib import Path
 from urllib.parse import quote
 
+from bot.utils import extract_ipa_metadata
+
 log = logging.getLogger("bw_ipa_repo.index")
 BASE = Path("repo")
 PACKAGES = BASE / "packages"
 _INDEX_LOCK = threading.Lock()
+
+
+def _create_missing_metadata(ipa: Path, base_url: str) -> bool:
+    """Create metadata only when absent; never replace curator-supplied JSON."""
+    metadata_file = ipa.with_suffix(".json")
+    if metadata_file.exists():
+        return False
+    try:
+        extracted = extract_ipa_metadata(ipa, strict=True)
+        metadata = {
+            "name": extracted.get("name") or ipa.stem,
+            "bundleIdentifier": extracted["bundleIdentifier"],
+            "developerName": "Unknown",
+            "iconURL": extracted.get("iconURL", ""),
+            "localizedDescription": extracted.get("localizedDescription", ""),
+            "subtitle": extracted.get("subtitle", ""),
+            "tintColor": "3c94fc",
+            "category": "utilities",
+            "versions": [{
+                "downloadURL": f"{base_url}/repo/packages/{quote(ipa.name)}",
+                "size": ipa.stat().st_size,
+                "version": extracted.get("version", "1.0"),
+                "buildVersion": "1",
+                "date": "",
+                "localizedDescription": "",
+                "minOSVersion": extracted.get("min_ios", "16.0"),
+            }],
+        }
+        temporary = metadata_file.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps(metadata, indent=4, ensure_ascii=False), "utf-8")
+        # Exclusive creation protects metadata written concurrently by an admin.
+        try:
+            with temporary.open("x", encoding="utf-8") as stream:
+                json.dump(metadata, stream, indent=4, ensure_ascii=False)
+            try:
+                os.link(temporary, metadata_file)
+            except FileExistsError:
+                pass
+        finally:
+            temporary.unlink(missing_ok=True)
+        log.info("Generated missing IPA metadata: %s", metadata_file.name)
+        return metadata_file.is_file()
+    except Exception:
+        log.exception("Could not generate metadata for IPA: %s", ipa.name)
+        return False
 
 
 def rebuild_index():
@@ -31,7 +78,9 @@ def rebuild_index():
         for ipa in sorted(PACKAGES.glob("*.ipa")):
             metadata_file = ipa.with_suffix(".json")
             if not metadata_file.is_file():
-                log.warning("Skipping IPA without metadata: %s", ipa.name)
+                _create_missing_metadata(ipa, base_url)
+            if not metadata_file.is_file():
+                log.warning("Skipping IPA; metadata extraction failed: %s", ipa.name)
                 continue
             try:
                 metadata = json.loads(metadata_file.read_text("utf-8"))
