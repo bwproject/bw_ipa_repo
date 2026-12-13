@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from bot.utils import extract_ipa_metadata, get_file_size
-from index_manager import rebuild_index
+from index_manager import rebuild_index, _create_missing_metadata
 
 router = APIRouter()
 log = logging.getLogger("bw_ipa_repo.admin")
@@ -14,7 +14,7 @@ PACKAGES = Path("repo/packages")
 BASE = Path("repo")
 PANEL = Path("admin/index.html")
 COOKIE = "bw_admin_session"
-NAME_RE = re.compile(r"^[A-Za-z0-9._ -]{1,120}$")
+NAME_RE = re.compile(r"^[^/\\\\\\x00-\\x1f\\x7f]{1,240}$")
 attempts = defaultdict(deque)
 
 def config():
@@ -112,52 +112,134 @@ async def me(data=Depends(admin)):
 @router.post("/admin/api/logout")
 async def logout(request: Request, data=Depends(write_admin)):
     response = JSONResponse({"ok": True})
-    response.delete_cookie(COOKIE, path="/admin", httponly=True, secure=os.getenv("ADMIN_COOKIE_SECURE", "true").lower() == "true", samesite="strict")
+    response.delete_cookie(COOKIE, path="/admin", httponly=True, secure=cookie_is_secure(request), samesite="strict")
     audit(request, "logout", data["user"])
     return response
 
 def safe_id(value):
-    if not NAME_RE.fullmatch(value or ""): raise HTTPException(400, "Invalid app identifier")
+    value = str(value or "")
+    if not NAME_RE.fullmatch(value) or value in (".", "..") or Path(value).name != value:
+        raise HTTPException(400, "Invalid app identifier")
     return value
+
+
+def app_files(app_id):
+    """Resolve package files by exact stem without allowing path traversal."""
+    app_id = safe_id(app_id)
+    ipa = next((p for p in PACKAGES.iterdir()
+                if p.is_file() and p.suffix.lower() == ".ipa" and p.stem == app_id), None)
+    metadata = next((p for p in PACKAGES.iterdir()
+                     if p.is_file() and p.suffix.lower() == ".json" and p.stem == app_id), None)
+    return ipa, metadata
+
+
+def fallback_metadata(app_id, ipa=None, error=""):
+    return {
+        "name": ipa.stem if ipa else app_id,
+        "bundleIdentifier": "",
+        "developerName": "Unknown",
+        "iconURL": "",
+        "localizedDescription": "",
+        "subtitle": "",
+        "tintColor": "3c94fc",
+        "category": "utilities",
+        "versions": [{
+            "downloadURL": f"{os.getenv('SERVER_URL', '').rstrip('/')}/repo/packages/{ipa.name}" if ipa else "",
+            "size": get_file_size(ipa) if ipa else 0,
+            "version": "—",
+            "buildVersion": "",
+            "minOSVersion": "",
+        }],
+        "_metadataError": error,
+    }
+
+
+def load_app_metadata(app_id, create=True):
+    ipa, metadata_path = app_files(app_id)
+    if metadata_path is None and ipa is not None and create:
+        _create_missing_metadata(ipa, os.getenv("SERVER_URL", "").rstrip("/"))
+        _, metadata_path = app_files(app_id)
+    if metadata_path is None:
+        return fallback_metadata(app_id, ipa, "Метаданные отсутствуют или не удалось извлечь Info.plist"), ipa, None
+    try:
+        data = json.loads(metadata_path.read_text("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("metadata root must be an object")
+        return data, ipa, metadata_path
+    except Exception as exc:
+        log.exception("Invalid metadata for %s", app_id)
+        return fallback_metadata(app_id, ipa, f"Некорректный JSON: {exc}"), ipa, metadata_path
+
 
 @router.get("/admin/api/apps")
 async def apps(_=Depends(admin)):
     PACKAGES.mkdir(parents=True, exist_ok=True)
+    ipa_files = {p.stem: p for p in PACKAGES.iterdir()
+                 if p.is_file() and p.suffix.lower() == ".ipa"}
+    json_files = {p.stem: p for p in PACKAGES.iterdir()
+                  if p.is_file() and p.suffix.lower() == ".json"}
+    app_ids = sorted(set(ipa_files) | set(json_files), key=str.casefold)
     result = []
-    for p in sorted(PACKAGES.glob("*.json")):
-        try:
-            d = json.loads(p.read_text("utf-8")); v = (d.get("versions") or [{}])[0]; ipa = PACKAGES / (p.stem + ".ipa")
-            result.append({"id": p.stem, "name": d.get("name", p.stem), "bundleIdentifier": d.get("bundleIdentifier", ""), "version": v.get("version", ""), "description": d.get("localizedDescription", ""), "ipaExists": ipa.is_file(), "size": get_file_size(ipa) if ipa.is_file() else 0})
-        except Exception: log.exception("Invalid metadata: %s", p)
-    return {"apps": result, "count": len(result)}
+    for app_id in app_ids:
+        ipa = ipa_files.get(app_id)
+        data, ipa, metadata_path = load_app_metadata(app_id, create=True)
+        versions = data.get("versions") if isinstance(data.get("versions"), list) else []
+        version = versions[0] if versions and isinstance(versions[0], dict) else {}
+        result.append({
+            "id": app_id,
+            "name": str(data.get("name") or app_id),
+            "bundleIdentifier": str(data.get("bundleIdentifier") or ""),
+            "version": str(version.get("version") or "—"),
+            "description": str(data.get("localizedDescription") or ""),
+            "ipaExists": ipa is not None,
+            "ipaFile": ipa.name if ipa else "",
+            "metadataExists": metadata_path is not None,
+            "metadataError": str(data.get("_metadataError") or ""),
+            "size": get_file_size(ipa) if ipa else 0,
+        })
+    return {"apps": result, "count": len(result), "ipaCount": len(ipa_files)}
+
 
 @router.get("/admin/api/apps/{app_id}")
 async def get_app(app_id: str, _=Depends(admin)):
-    p = PACKAGES / (safe_id(app_id) + ".json")
-    if not p.is_file(): raise HTTPException(404, "App not found")
-    try: return json.loads(p.read_text("utf-8"))
-    except ValueError: raise HTTPException(500, "Invalid app JSON")
+    data, _, _ = load_app_metadata(safe_id(app_id), create=True)
+    data.pop("_metadataError", None)
+    return data
+
 
 @router.put("/admin/api/apps/{app_id}")
 async def update_app(app_id: str, request: Request, data=Depends(write_admin)):
+    app_id = safe_id(app_id)
     body = await request.json()
-    p = PACKAGES / (safe_id(app_id) + ".json")
-    if not p.is_file(): raise HTTPException(404, "App not found")
-    d = json.loads(p.read_text("utf-8"))
+    current, ipa, metadata_path = load_app_metadata(app_id, create=True)
+    if ipa is None and metadata_path is None:
+        raise HTTPException(404, "App not found")
+    d = current
+    d.pop("_metadataError", None)
     for key, source in (("name","name"),("bundleIdentifier","bundleIdentifier"),("localizedDescription","description"),("developerName","developerName"),("subtitle","subtitle"),("category","category")):
-        if source in body: d[key] = str(body[source])[:10000]
-    if not d.get("versions"): d["versions"] = [{}]
+        if source in body:
+            d[key] = str(body[source])[:10000]
+    if not d.get("versions"):
+        d["versions"] = [{}]
     for key in ("version","buildVersion"):
-        if key in body: d["versions"][0][key] = str(body[key])[:80]
-    tmp = p.with_suffix(".json.tmp"); tmp.write_text(json.dumps(d, indent=4, ensure_ascii=False), "utf-8"); tmp.replace(p)
+        if key in body:
+            d["versions"][0][key] = str(body[key])[:80]
+    if ipa:
+        d["versions"][0]["downloadURL"] = f"{os.getenv('SERVER_URL', '').rstrip('/')}/repo/packages/{ipa.name}"
+        d["versions"][0]["size"] = get_file_size(ipa)
+    target = PACKAGES / (app_id + ".json")
+    tmp = target.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(d, indent=4, ensure_ascii=False), "utf-8")
+    tmp.replace(target)
     audit(request, "app_updated", app_id + " by " + data["user"])
     return {"ok": True}
+
 
 @router.post("/admin/api/apps/{app_id}/icon")
 async def upload_app_icon(app_id: str, request: Request, file: UploadFile = File(...), data=Depends(write_admin)):
     app_id = safe_id(app_id)
-    metadata_path = PACKAGES / (app_id + ".json")
-    if not metadata_path.is_file():
+    metadata, ipa, metadata_path = load_app_metadata(app_id, create=True)
+    if metadata_path is None:
         raise HTTPException(404, "App not found")
 
     filename = Path(file.filename or "").name
@@ -183,7 +265,6 @@ async def upload_app_icon(app_id: str, request: Request, file: UploadFile = File
     try:
         temporary.write_bytes(content)
         temporary.replace(target)
-        metadata = json.loads(metadata_path.read_text("utf-8"))
         old_icon = str(metadata.get("iconURL", ""))
         base_url = os.getenv("SERVER_URL", "").rstrip("/")
         metadata["iconURL"] = f"{base_url}/repo/images/{target.name}"
@@ -204,9 +285,10 @@ async def upload_app_icon(app_id: str, request: Request, file: UploadFile = File
 
 @router.delete("/admin/api/apps/{app_id}")
 async def delete_app(app_id: str, request: Request, data=Depends(write_admin)):
-    app_id = safe_id(app_id); meta = PACKAGES / (app_id + ".json"); ipa = PACKAGES / (app_id + ".ipa")
-    if not meta.exists() and not ipa.exists(): raise HTTPException(404, "App not found")
-    meta.unlink(missing_ok=True); ipa.unlink(missing_ok=True)
+    app_id = safe_id(app_id); ipa, meta = app_files(app_id)
+    if meta is None and ipa is None: raise HTTPException(404, "App not found")
+    if meta: meta.unlink(missing_ok=True)
+    if ipa: ipa.unlink(missing_ok=True)
     audit(request, "app_deleted", app_id + " by " + data["user"])
     return {"ok": True}
 
