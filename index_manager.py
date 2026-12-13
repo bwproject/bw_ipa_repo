@@ -41,7 +41,6 @@ def _create_missing_metadata(ipa: Path, base_url: str) -> bool:
             }],
         }
         temporary = metadata_file.with_suffix(".json.tmp")
-        temporary.write_text(json.dumps(metadata, indent=4, ensure_ascii=False), "utf-8")
         # Exclusive creation protects metadata written concurrently by an admin.
         try:
             with temporary.open("x", encoding="utf-8") as stream:
