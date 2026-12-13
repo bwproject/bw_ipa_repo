@@ -31,6 +31,20 @@ def verify_password(password: str, expected: str) -> bool:
 def serializer():
     return URLSafeTimedSerializer(config()[2], salt="bw-ipa-admin-v1")
 
+
+def cookie_is_secure(request: Request) -> bool:
+    """Choose the cookie Secure flag from explicit config or the effective request scheme.
+
+    Uvicorn's proxy-header support supplies the original HTTPS scheme when running
+    behind a trusted reverse proxy. Set ADMIN_COOKIE_SECURE=true/false to override.
+    """
+    setting = os.getenv("ADMIN_COOKIE_SECURE", "auto").strip().lower()
+    if setting in ("1", "true", "yes", "on"):
+        return True
+    if setting in ("0", "false", "no", "off"):
+        return False
+    return request.url.scheme.lower() == "https"
+
 def audit(request, action, details=""):
     try:
         p = BASE / "admin_audit.jsonl"
@@ -87,7 +101,7 @@ async def login(request: Request):
     csrf = secrets.token_urlsafe(32)
     token = serializer().dumps({"user": username, "csrf": csrf})
     response = JSONResponse({"ok": True, "csrf": csrf, "username": username})
-    response.set_cookie(COOKIE, token, httponly=True, secure=os.getenv("ADMIN_COOKIE_SECURE", "true").lower() == "true", samesite="strict", max_age=int(os.getenv("ADMIN_SESSION_TTL", "28800")), path="/admin")
+    response.set_cookie(COOKIE, token, httponly=True, secure=cookie_is_secure(request), samesite="strict", max_age=int(os.getenv("ADMIN_SESSION_TTL", "28800")), path="/admin")
     audit(request, "login", username)
     return response
 
