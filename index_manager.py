@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import threading
+import tempfile
 from pathlib import Path
 from urllib.parse import quote
 
@@ -40,17 +41,23 @@ def _create_missing_metadata(ipa: Path, base_url: str) -> bool:
                 "minOSVersion": extracted.get("min_ios", "16.0"),
             }],
         }
-        temporary = metadata_file.with_suffix(".json.tmp")
-        # Exclusive creation protects metadata written concurrently by an admin.
+        # A unique temp file plus an atomic hard link prevents clobbering
+        # metadata created concurrently by an administrator.
+        temporary_path = None
         try:
-            with temporary.open("x", encoding="utf-8") as stream:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=PACKAGES,
+                prefix=f".{metadata_file.name}.", suffix=".tmp", delete=False
+            ) as stream:
+                temporary_path = Path(stream.name)
                 json.dump(metadata, stream, indent=4, ensure_ascii=False)
             try:
-                os.link(temporary, metadata_file)
+                os.link(temporary_path, metadata_file)
             except FileExistsError:
                 pass
         finally:
-            temporary.unlink(missing_ok=True)
+            if temporary_path:
+                temporary_path.unlink(missing_ok=True)
         log.info("Generated missing IPA metadata: %s", metadata_file.name)
         return metadata_file.is_file()
     except Exception:
